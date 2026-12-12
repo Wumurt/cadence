@@ -17,11 +17,23 @@
   }
 
   function dayKey(date) {
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    return `${String(date.getFullYear()).padStart(4, '0')}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
   }
 
   function pad(number) {
     return String(number).padStart(2, '0');
+  }
+
+  function timeKey(date) {
+    return [date.getHours(), date.getMinutes(), date.getSeconds()].map(pad).join(':');
+  }
+
+  function parseLocalDateTime(day, time) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^\d{2}:\d{2}(:\d{2})?$/.test(time)) return NaN;
+    const fullTime = time.length === 5 ? `${time}:00` : time;
+    const date = new Date(`${day}T${fullTime}`);
+    if (dayKey(date) !== day || timeKey(date) !== fullTime) return NaN;
+    return +date;
   }
 
   function periodStart(timestamp, period) {
@@ -130,7 +142,7 @@
   }
 
   const model = {
-    colors, periods, emptyState, localDate, moveDays, dayKey, pad, periodStart, shiftPeriod,
+    colors, periods, emptyState, localDate, moveDays, dayKey, timeKey, parseLocalDateTime, pad, periodStart, shiftPeriod,
     summarize, startTimer, elapsedMs, toggleTimer, finishTimer, clock, duration, demoState,
   };
   if (typeof module === 'object' && module.exports) module.exports = model;

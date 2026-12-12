@@ -7,6 +7,19 @@ process.env.TZ = 'Europe/Helsinki';
 const date = (year, month, day, hour = 0) => +model.localDate(year, month - 1, day, hour);
 const entry = (startedAt, seconds, skillId = 'draw') => ({ startedAt, seconds, skillId });
 
+test('ISO dates and 24-hour times round-trip in local time and reject invalid calendar values', () => {
+  const timestamp = model.parseLocalDateTime('2024-02-29', '23:04:05');
+  const parsed = new Date(timestamp);
+  assert.equal(model.dayKey(parsed), '2024-02-29');
+  assert.equal(model.timeKey(parsed), '23:04:05');
+  assert.equal(parsed.toISOString(), '2024-02-29T21:04:05.000Z');
+  assert.equal(model.parseLocalDateTime('2024-02-29', '23:04'), timestamp - 5000);
+  assert.ok(Number.isNaN(model.parseLocalDateTime('2024-02-30', '12:00:00')));
+  assert.ok(Number.isNaN(model.parseLocalDateTime('29.02.2024', '12:00:00')));
+  assert.ok(Number.isNaN(model.parseLocalDateTime('2024-02-29', '24:00:00')));
+  assert.ok(Number.isNaN(model.parseLocalDateTime('2026-03-29', '03:30:00')));
+});
+
 test('timer restores from a snapshot, excludes pauses and saves one record', () => {
   const state = model.emptyState();
   state.timer = model.startTimer('draw', 1000, 'session-1');

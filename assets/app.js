@@ -6,11 +6,6 @@
   const pages = ['overview', 'skills', 'history', 'analytics'];
   const demo = new URLSearchParams(location.search).get('demo') === '1';
   const storageKey = 'cadence.journal.v1';
-  const dateFormat = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long' });
-  const longDate = new Intl.DateTimeFormat('ru', { weekday: 'long', day: 'numeric', month: 'long' });
-  const monthFormat = new Intl.DateTimeFormat('ru', { month: 'long', year: 'numeric' });
-  const timeFormat = new Intl.DateTimeFormat('ru', { hour: '2-digit', minute: '2-digit' });
-  const capital = (value) => value.charAt(0).toUpperCase() + value.slice(1);
   const escape = (value) => String(value).replace(/[&<>"']/g, (char) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   })[char]);
@@ -176,9 +171,15 @@
     const date = new Date();
     if (activeDate !== model.dayKey(date)) {
       activeDate = model.dayKey(date);
-      $('today-label').textContent = capital(longDate.format(date));
+      renderToday();
       if (page === 'overview') renderOverview();
     }
+  }
+
+  function renderToday() {
+    const label = $('today-label');
+    label.dateTime = activeDate;
+    label.textContent = activeDate;
   }
 
   function bySkillTotals() {
@@ -212,12 +213,14 @@
     return [...state.entries].sort((a, b) => b.startedAt - a.startedAt || b.id.localeCompare(a.id));
   }
 
-  function entryRow(entry, showTime) {
+  function entryRow(entry, grouped) {
     const skill = skillFor(entry.skillId);
     if (!skill) return '';
     const date = new Date(entry.startedAt);
-    const detail = showTime ? `${timeFormat.format(date)}${entry.note ? ` · ${entry.note}` : ''}` : dateFormat.format(date);
-    return `<li class="row history-row">${skillBadge(skill)}<div class="row-name"><strong>${escape(skill.name)}</strong><span>${escape(detail)}</span></div><strong class="row-duration" title="${model.clock(entry.seconds)}">${model.duration(entry.seconds)}</strong>${actionButton('edit-entry', `Редактировать занятие «${skill.name}»`, 'edit', entry.id)}</li>`;
+    const day = model.dayKey(date);
+    const time = model.timeKey(date);
+    const detail = `<time datetime="${day}T${time}">${grouped ? time : `${day} ${time}`}</time>${grouped && entry.note ? ` · ${escape(entry.note)}` : ''}`;
+    return `<li class="row history-row">${skillBadge(skill)}<div class="row-name"><strong>${escape(skill.name)}</strong><span>${detail}</span></div><strong class="row-duration" title="${model.clock(entry.seconds)}">${model.duration(entry.seconds)}</strong>${actionButton('edit-entry', `Редактировать занятие «${skill.name}»`, 'edit', entry.id)}</li>`;
   }
 
   function renderHistory() {
@@ -230,16 +233,14 @@
     }
     const groups = new Map();
     for (const entry of entries) {
-      const date = new Date(entry.startedAt);
-      const key = model.dayKey(date);
-      if (!groups.has(key)) groups.set(key, { date, entries: [] });
-      groups.get(key).entries.push(entry);
+      const key = model.dayKey(new Date(entry.startedAt));
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(entry);
     }
-    $('history-list').innerHTML = [...groups.values()].map(({ date, entries }) => `<section class="history-group"><h3>${escape(capital(longDate.format(date)))} ${date.getFullYear()}</h3><ul class="rows">${entries.map((entry) => entryRow(entry, true)).join('')}</ul></section>`).join('');
+    $('history-list').innerHTML = [...groups].map(([day, entries]) => `<section class="history-group"><h3><time datetime="${day}">${day}</time></h3><ul class="rows">${entries.map((entry) => entryRow(entry, true)).join('')}</ul></section>`).join('');
   }
 
   const weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
-  const months = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
 
   function renderOverview() {
     const now = new Date();
@@ -256,7 +257,7 @@
     const todayIndex = (now.getDay() + 6) % 7;
     $('week-chart').innerHTML = week.bins.map((bin, index) => {
       const marked = index === todayIndex ? 'current' : '';
-      return `<div class="mini-column ${marked}" title="${weekdays[index]}, ${model.duration(bin.seconds)}"><div class="mini-track"><div class="mini-fill" style="--height:${bin.seconds / max * 100}%"></div></div><span>${weekdays[index]}</span></div>`;
+      return `<div class="mini-column ${marked}" title="${model.dayKey(model.moveDays(week.start, index))} · ${model.duration(bin.seconds)}"><div class="mini-track"><div class="mini-fill" style="--height:${bin.seconds / max * 100}%"></div></div><span>${weekdays[index]}</span></div>`;
     }).join('');
     refreshTimer();
     renderSkillRows();
@@ -267,25 +268,23 @@
 
   function periodLabel(report) {
     const { start, end } = report;
-    const last = model.moveDays(end, -1);
-    if (period === 'year') return start.getFullYear();
-    if (period === 'month') return capital(monthFormat.format(start));
-    if (period === 'day') return `${dateFormat.format(start)} ${start.getFullYear()}`;
-    const first = start.getMonth() === last.getMonth() ? start.getDate() : dateFormat.format(start);
-    return `${first} – ${dateFormat.format(last)} ${last.getFullYear()}`;
+    const startLabel = model.dayKey(start);
+    if (period === 'year') return startLabel.slice(0, 4);
+    if (period === 'month') return startLabel.slice(0, 7);
+    if (period === 'day') return startLabel;
+    return `${startLabel} – ${model.dayKey(model.moveDays(end, -1))}`;
   }
 
-  function chartLabel(start, index) {
-    if (period === 'year') return months[index];
+  function chartLabel(index) {
     if (period === 'day') return `${model.pad(index * 3)}:00`;
     if (period === 'week') return weekdays[index];
-    return String(index + 1);
+    return model.pad(index + 1);
   }
 
   function binLabel(start, index) {
-    if (period === 'day') return `${chartLabel(start, index)}–${model.pad((index + 1) * 3)}:00`;
-    if (period === 'year') return capital(monthFormat.format(model.localDate(start.getFullYear(), index, 1)));
-    return dateFormat.format(model.moveDays(start, index));
+    if (period === 'day') return `${chartLabel(index)}–${model.pad((index + 1) * 3)}:00`;
+    if (period === 'year') return `${model.dayKey(start).slice(0, 4)}-${chartLabel(index)}`;
+    return model.dayKey(model.moveDays(start, index));
   }
 
   function metric(label, value, symbol, tone) {
@@ -306,7 +305,7 @@
     const scale = [4, 3, 2, 1, 0].map((factor) => `<span>${model.duration(step * factor)}</span>`).join('');
     const columns = bins.map((bin, index) => {
       const segments = [...bin.skills].map(([id, value]) => `<span class="bar-segment tone-${colorFor(skillFor(id))}" style="--height:${value / bin.seconds * 100}%"></span>`).join('');
-      const label = chartLabel(start, index);
+      const label = chartLabel(index);
       const summary = `${binLabel(start, index)} · ${model.duration(bin.seconds)}`;
       const content = bin.seconds ? `<button type="button" class="bar-button" data-chart-bin="${index}" data-summary="${escape(summary)}" aria-label="${escape(summary)}" title="${escape(summary)}"><span class="chart-bar" style="--height:${bin.seconds / max * 100}%">${segments}</span></button>` : '<span class="bar-button"></span>';
       const showLabel = period !== 'month' || index === 0 || (index + 1) % 5 === 0;
@@ -341,10 +340,6 @@
     window.scrollTo(0, 0);
   }
 
-  function editorValue(date) {
-    return `${model.dayKey(date)}T${model.pad(date.getHours())}:${model.pad(date.getMinutes())}`;
-  }
-
   function openEditor(type, id, after = '') {
     const skill = type === 'skill' ? skillFor(id) : undefined;
     const entry = type === 'entry' ? state.entries.find((item) => item.id === id) : undefined;
@@ -365,10 +360,14 @@
     } else {
       const seconds = entry?.seconds || 0;
       const time = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
+      const started = new Date(entry?.startedAt ?? Date.now());
       $('dialog-title').textContent = entry ? 'Редактировать занятие' : 'Добавить время';
       $('editor-fields').innerHTML = `
         <label>Навык<select name="skill" required autofocus>${skillOptions()}</select></label>
-        <label>Начало занятия<input type="datetime-local" name="startedAt" required value="${editorValue(new Date(entry?.startedAt ?? Date.now()))}"></label>
+        <fieldset><legend>Начало занятия</legend><div class="timestamp-fields">
+          <label>Дата<input name="day" required placeholder="YYYY-MM-DD" value="${model.dayKey(started)}"></label>
+          <label>Время<input name="time" required placeholder="HH:mm:ss" value="${model.timeKey(started)}"></label>
+        </div></fieldset>
         <fieldset><legend>Длительность</legend><div class="duration-fields">${['Часы', 'Минуты', 'Секунды'].map((label, index) => `<label><input type="number" inputmode="numeric" name="${['hours', 'minutes', 'seconds'][index]}" min="0" max="${index ? 59 : 100000}" step="1" value="${time[index]}"><span>${label}</span></label>`).join('')}</div></fieldset>
         <label>Заметка <span class="optional">необязательно</span><textarea name="note" maxlength="300" rows="2" placeholder="Что вы практиковали?">${escape(entry?.note || '')}</textarea></label>`;
       $('editor-form').elements.skill.value = entry?.skillId || skillFor(selectedSkill)?.id || state.skills[0]?.id || '';
@@ -407,11 +406,13 @@
   }
 
   function entryUpdate(snapshot, fields, current) {
-    const started = fields.get('startedAt');
-    const startedAt = current.entry && started === editorValue(new Date(current.entry.startedAt))
-      ? current.entry.startedAt : +new Date(started);
+    const day = fields.get('day').trim();
+    const time = fields.get('time').trim();
+    const saved = current.entry && new Date(current.entry.startedAt);
+    const startedAt = saved && model.dayKey(saved) === day && model.timeKey(saved) === time
+      ? +saved : model.parseLocalDateTime(day, time);
     const values = ['hours', 'minutes', 'seconds'].map((unit) => Number(fields.get(unit)));
-    if (!Number.isFinite(startedAt)) throw new Error('Укажите дату и время начала занятия.');
+    if (!Number.isFinite(startedAt)) throw new Error('Укажите действительную дату в формате YYYY-MM-DD и время в формате HH:mm:ss.');
     if (startedAt >= Date.now() + 1000) throw new Error('Выберите дату и время, которые уже наступили.');
     const seconds = values[0] * 3600 + values[1] * 60 + values[2];
     if (values.some((value, index) => !Number.isInteger(value) || value < 0 || value > (index ? 59 : 100000)) || seconds < 1) {
@@ -559,7 +560,7 @@
   $('demo-notice').hidden = !demo;
   $('demo-link-label').textContent = demo ? 'Выйти из демо' : 'Посмотреть пример';
   $('storage-label').textContent = demo ? 'Данные примера' : 'Данные на этом устройстве';
-  $('today-label').textContent = capital(longDate.format(new Date()));
+  renderToday();
   readState();
   navigate();
 

@@ -18,7 +18,8 @@ async function createSkill(page, name) {
 
 async function addEntry(page, hours, minutes) {
   await page.locator('.top-action').click();
-  await editor(page).getByLabel('Начало занятия').fill('2026-06-10T09:00');
+  await editor(page).getByLabel('Дата', { exact: true }).fill('2026-06-10');
+  await editor(page).getByLabel('Время', { exact: true }).fill('09:00:07');
   await editor(page).getByLabel('Часы').fill(String(hours));
   await editor(page).getByLabel('Минуты').fill(String(minutes));
   await editor(page).getByLabel('Заметка').fill('Упражнения');
@@ -74,19 +75,23 @@ test('editing and deleting a manual record updates all calendar reports and filt
   await page.goto('./');
   await createSkill(page, 'Чтение');
   await addEntry(page, 0, 45);
+  await expect(page.locator('#overview-history time')).toHaveText('2026-06-10 09:00:07');
   await createSkill(page, 'Гитара');
   await addEntry(page, 1, 0);
   await navigation(page).getByRole('link', { name: 'Журнал' }).click();
   const history = page.locator('#page-history');
+  await expect(history.getByRole('heading', { name: '2026-06-10' })).toBeVisible();
   await history.getByRole('button', { name: 'Редактировать занятие «Чтение»' }).click();
+  await expect(editor(page).getByLabel('Время', { exact: true })).toHaveValue('09:00:07');
   await editor(page).getByLabel('Минуты').fill('30');
   await submit(page).click();
   await expect(page.locator('#history-list .row').filter({ hasText: 'Чтение' })).toContainText('30 мин');
   await navigation(page).getByRole('link', { name: 'Аналитика' }).click();
   const total = page.locator('#analysis-metrics .metric').first();
-  for (const label of ['День', 'Неделя', 'Месяц', 'Год']) {
+  for (const [label, caption] of [['День', '2026-06-10'], ['Неделя', '2026-06-08 – 2026-06-14'], ['Месяц', '2026-06'], ['Год', '2026']]) {
     await page.getByRole('button', { name: label, exact: true }).click();
     await expect(total).toContainText('1 ч 30 мин');
+    await expect(page.locator('#chart-caption')).toHaveText(caption);
   }
   await page.getByLabel('Фильтр аналитики по навыку').selectOption({ label: 'Чтение' });
   await expect(total).toContainText('30 мин');
@@ -102,6 +107,28 @@ test('editing and deleting a manual record updates all calendar reports and filt
   await expect(page.locator('#history-list .row')).toHaveCount(1);
   await navigation(page).getByRole('link', { name: 'Аналитика' }).click();
   await expect(total).toContainText('0 мин');
+});
+
+test('rejects invalid ISO dates and reflects system theme changes without reloading', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('./');
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(18, 18, 33)');
+  await createSkill(page, 'Гитара');
+  await page.locator('.top-action').click();
+  await expect(editor(page)).toHaveCSS('background-color', 'rgb(29, 28, 48)');
+  await editor(page).getByLabel('Дата', { exact: true }).fill('2024-02-30');
+  await editor(page).getByLabel('Время', { exact: true }).fill('12:00:30');
+  await editor(page).getByLabel('Минуты').fill('20');
+  await submit(page).click();
+  await expect(editor(page).getByRole('alert')).toContainText('YYYY-MM-DD');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
+  await expect(editor(page)).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await editor(page).getByLabel('Дата', { exact: true }).fill('2024-02-29');
+  await submit(page).click();
+  await expect(editor(page)).toBeHidden();
+  await expect(page.locator('#overview-history time')).toHaveAttribute('datetime', '2024-02-29T12:00:30');
 });
 
 test('offline reload keeps the app and data available under the Pages subdirectory', async ({ page, context }) => {
