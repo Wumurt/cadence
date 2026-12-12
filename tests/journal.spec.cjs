@@ -96,7 +96,7 @@ test('editing and deleting a manual record updates all calendar reports and filt
   await expect(page.locator('#history-list .row').filter({ hasText: 'Чтение' })).toContainText('30 мин');
   await navigation(page).getByRole('link', { name: 'Аналитика' }).click();
   const total = page.locator('#analysis-metrics .metric').first();
-  for (const [label, caption] of [['День', '2026-06-10'], ['Неделя', '2026-06-08 – 2026-06-14'], ['Месяц', '2026-06'], ['Год', '2026']]) {
+  for (const [label, caption] of [['День', '2026-06-10'], ['Неделя', '2026-06-08 - 2026-06-14'], ['Месяц', '2026-06'], ['Год', '2026']]) {
     await page.getByRole('button', { name: label, exact: true }).click();
     await expect(total).toContainText('1 ч 30 мин');
     await expect(page.locator('#chart-caption')).toHaveText(caption);
@@ -206,7 +206,7 @@ test('exports an offline backup and restores skills, sessions and the paused tim
     await createSkill(target, 'Прежний навык');
     await navigation(target).getByRole('link', { name: 'Данные' }).click();
     await selectBackup(target, { name: download.suggestedFilename(), mimeType: 'application/json', buffer: file });
-    await expect(editor(target)).toContainText('Навыков в копии — 1. Занятий — 1.');
+    await expect(editor(target)).toContainText('Навыков в копии 1. Занятий 1.');
     await editor(target).getByRole('button', { name: 'Восстановить' }).click();
     await expect(editor(target)).toBeHidden();
     await target.reload();

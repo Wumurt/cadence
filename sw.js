@@ -1,4 +1,4 @@
-const cacheName = 'cadence-shell-0.3.0';
+const cacheName = 'cadence-shell-0.3.1';
 const shell = new URL('./index.html', self.registration.scope).href;
 const files = [
   './index.html', './assets/styles.css', './assets/app.js', './assets/model.js',

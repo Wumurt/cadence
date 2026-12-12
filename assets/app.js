@@ -283,7 +283,7 @@
     if (period === 'year') return startLabel.slice(0, 4);
     if (period === 'month') return startLabel.slice(0, 7);
     if (period === 'day') return startLabel;
-    return `${startLabel} – ${model.dayKey(model.moveDays(end, -1))}`;
+    return `${startLabel} - ${model.dayKey(model.moveDays(end, -1))}`;
   }
 
   function chartLabel(index) {
@@ -293,7 +293,7 @@
   }
 
   function binLabel(start, index) {
-    if (period === 'day') return `${chartLabel(index)}–${model.pad((index + 1) * 3)}:00`;
+    if (period === 'day') return `${chartLabel(index)} - ${model.pad((index + 1) * 3)}:00`;
     if (period === 'year') return `${model.dayKey(start).slice(0, 4)}-${chartLabel(index)}`;
     return model.dayKey(model.moveDays(start, index));
   }
@@ -380,7 +380,7 @@
     $('dialog-title').textContent = 'Восстановить журнал из копии?';
     $('editor-fields').innerHTML = `
       <p>Текущие навыки, занятия и секундомер будут заменены данными из файла.</p>
-      <p class="backup-summary">Навыков в копии — ${backup.skills.length}. Занятий — ${backup.entries.length}.${backup.timer ? ' Секундомер восстановится на паузе.' : ''}</p>`;
+      <p class="backup-summary">Навыков в копии ${backup.skills.length}. Занятий ${backup.entries.length}.${backup.timer ? ' Секундомер восстановится на паузе.' : ''}</p>`;
     $('dialog-actions').innerHTML = '<button type="button" class="button secondary" data-action="close-dialog" autofocus>Отмена</button><button type="submit" class="button primary">Восстановить</button>';
     $('editor').showModal();
   }
