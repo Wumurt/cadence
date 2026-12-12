@@ -1,0 +1,14 @@
+{
+  "name": "cadence",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "test": "npm run test:unit && npm run test:e2e",
+    "test:unit": "node --test tests/*.test.cjs",
+    "test:e2e": "node scripts/run-browser-tests.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0"
+  }
+}

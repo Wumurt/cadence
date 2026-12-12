@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f7fb">
+  <meta name="description" content="Cadence — личный журнал практики и развития навыков.">
+  <title>Cadence — журнал практики</title>
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="assets/styles.css">
+  <script defer src="assets/model.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#overview" aria-label="Cadence, обзор">
+      <img src="assets/icon.svg" alt="" width="40" height="40">
+      <div><strong>Cadence</strong><span>Журнал практики</span></div>
+    </a>
+    <nav class="navigation" aria-label="Разделы">
+      <a href="#overview" data-page="overview"><span data-icon="grid"></span>Обзор</a>
+      <a href="#skills" data-page="skills"><span data-icon="layers"></span>Навыки</a>
+      <a href="#history" data-page="history"><span data-icon="book"></span>Журнал</a>
+      <a href="#analytics" data-page="analytics"><span data-icon="chart"></span>Аналитика</a>
+    </nav>
+    <div class="sidebar-bottom">
+      <a id="demo-link" class="demo-link" href="?demo=1"><span data-icon="sparkles"></span><span id="demo-link-label">Посмотреть пример</span></a>
+      <div class="storage-label"><span class="storage-dot"></span><span id="storage-label">Данные на этом устройстве</span></div>
+    </div>
+  </aside>
+  <main class="workspace">
+    <header class="topbar">
+      <a class="brand mobile-brand" href="#overview" aria-label="Cadence, обзор"><img src="assets/icon.svg" alt="" width="36" height="36"><strong>Cadence</strong></a>
+      <span class="today-chip"><span data-icon="calendar"></span><span id="today-label"></span></span>
+      <button type="button" class="button primary top-action" data-action="add-entry"><span data-icon="plus"></span><span>Добавить время</span></button>
+    </header>
+    <div class="save-error" id="save-error" role="alert" hidden></div>
+    <div class="demo-notice" id="demo-notice" hidden><span data-icon="sparkles"></span><span>Демо с примером данных</span><a id="exit-demo" href=".">Мой журнал <span data-icon="right"></span></a></div>
+    <section class="page" id="page-overview">
+      <div class="page-heading"><h1>Обзор практики</h1><p>Записывайте занятия и следите за прогрессом.</p></div>
+      <div class="grid dashboard-top">
+        <section class="timer-card" aria-labelledby="timer-heading">
+          <div class="timer-content">
+            <div class="timer-label" id="timer-heading"><span data-icon="timer"></span>Секундомер</div>
+            <div class="timer-controls">
+              <label class="visually-hidden" for="timer-skill">Навык для секундомера</label>
+              <select id="timer-skill" class="timer-select"></select>
+              <div class="timer-value" id="timer-value" role="timer" aria-label="Время занятия">00:00:00</div>
+              <div id="timer-actions" class="timer-actions"></div>
+            </div>
+          </div>
+          <div class="timer-art" aria-hidden="true"><div class="dial"><div class="dial-marks"></div><div class="dial-inner"><span data-icon="timer"></span></div></div></div>
+        </section>
+        <section class="card week-card" aria-labelledby="week-heading">
+          <div class="card-heading"><h2 id="week-heading">Эта неделя</h2><a class="icon-button" href="#analytics" aria-label="Открыть аналитику" data-icon="up-right"></a></div>
+          <div class="week-value" id="week-value"></div>
+          <div class="week-caption" id="week-caption"></div>
+          <div id="week-chart" class="mini-chart"></div>
+        </section>
+      </div>
+      <div class="grid dashboard-bottom">
+        <section class="card list-card"><div class="card-heading"><h2>Мои навыки <span id="skill-count" class="count"></span></h2><button class="button secondary small" type="button" data-action="add-skill"><span data-icon="plus"></span>Новый навык</button></div><div id="overview-skills"></div></section>
+        <section class="card list-card"><div class="card-heading"><h2>Последние занятия</h2><a class="text-link" href="#history">Журнал <span data-icon="right"></span></a></div><div id="overview-history"></div></section>
+      </div>
+    </section>
+    <section class="page" id="page-skills" hidden>
+      <div class="page-heading heading-action"><div><h1>Мои навыки</h1><p>Управляйте навыками и запускайте практику.</p></div><button class="button primary" type="button" data-action="add-skill"><span data-icon="plus"></span>Новый навык</button></div>
+      <div class="skill-grid" id="skill-grid"></div>
+    </section>
+    <section class="page" id="page-history" hidden>
+      <div class="page-heading"><h1>Журнал занятий</h1><p>Просматривайте и редактируйте записи.</p></div>
+      <section class="card content-card">
+        <div class="card-heading filters"><h2>Записи <span id="history-count" class="count"></span></h2><select id="history-filter" aria-label="Фильтр журнала по навыку"></select></div>
+        <div id="history-list"></div>
+      </section>
+    </section>
+    <section class="page" id="page-analytics" hidden>
+      <div class="page-heading"><h1>Аналитика</h1><p>Как распределяется время практики.</p></div>
+      <div class="analytics-toolbar">
+        <div class="segmented" aria-label="Период аналитики" id="period-control"><button type="button" data-period="day">День</button><button type="button" data-period="week" aria-pressed="true">Неделя</button><button type="button" data-period="month">Месяц</button><button type="button" data-period="year">Год</button></div>
+        <select id="analytics-filter" aria-label="Фильтр аналитики по навыку"></select>
+      </div>
+      <div id="analysis-metrics" class="metrics"></div>
+      <div class="grid analysis-grid">
+        <section class="card content-card chart-card">
+          <div class="card-heading chart-heading"><div><h2>Время практики</h2><p id="chart-caption"></p></div><div class="period-navigation"><button class="icon-button" type="button" data-action="previous-period" aria-label="Предыдущий период" data-icon="left"></button><button class="icon-button" type="button" data-action="next-period" aria-label="Следующий период" data-icon="right"></button></div></div>
+          <div id="analysis-chart"></div><div id="chart-detail" role="status" class="chart-detail"></div>
+        </section>
+        <section class="card content-card breakdown-card"><div class="card-heading"><h2>По навыкам</h2><span class="muted-icon" data-icon="pie"></span></div><div id="analysis-breakdown"></div></section>
+      </div>
+    </section>
+    <div class="mobile-demo"><a class="text-link" id="mobile-demo-link" href="?demo=1"></a></div>
+  </main>
+  <dialog id="editor" aria-labelledby="dialog-title">
+    <form id="editor-form" novalidate>
+      <div class="card-heading"><h2 id="dialog-title"></h2><button type="button" class="icon-button" data-action="close-dialog" aria-label="Закрыть" data-icon="close"></button></div>
+      <div id="editor-fields" class="editor-fields"></div>
+      <p class="form-error" id="form-error" role="alert" hidden></p>
+      <div id="dialog-actions" class="dialog-actions"></div>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
