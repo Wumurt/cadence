@@ -1,6 +1,8 @@
 const { test, expect } = require('@playwright/test');
+const { readFile } = require('node:fs/promises');
 const { resolve } = require('node:path');
 const { pathToFileURL } = require('node:url');
+const model = require('../assets/model');
 
 const fixedDate = new Date(2026, 5, 10, 15, 30);
 const navigation = (page) => page.getByRole('navigation', { name: 'Разделы' });
@@ -25,6 +27,12 @@ async function addEntry(page, hours, minutes) {
   await editor(page).getByLabel('Заметка').fill('Упражнения');
   await submit(page).click();
   await expect(editor(page)).toBeHidden();
+}
+
+async function selectBackup(page, file) {
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Импорт JSON' }).click();
+  await (await chooser).setFiles(file);
 }
 
 test('creates and edits a skill, preserves it on reload and rejects duplicates', async ({ page }) => {
@@ -169,4 +177,75 @@ test('opens a file preview, switches to demo and leaves the personal journal iso
   await page.getByRole('link', { name: 'Мой журнал' }).click();
   await expect(page.getByRole('button', { name: 'Редактировать навык «Личный навык»' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Редактировать навык «Английский»' })).toHaveCount(0);
+});
+
+test('exports an offline backup and restores skills, sessions and the paused timer in a separate journal', async ({ page, context, browser, baseURL }) => {
+  await page.clock.setFixedTime(fixedDate);
+  await page.goto('./');
+  await createSkill(page, 'Рисование');
+  await addEntry(page, 0, 25);
+  await page.getByRole('button', { name: 'Начать', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Пауза' })).toBeVisible();
+  await page.clock.setFixedTime(new Date(fixedDate.getTime() + 12000));
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await context.setOffline(true);
+  await navigation(page).getByRole('link', { name: 'Данные' }).click();
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Экспорт JSON' }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('cadence-2026-06-10.json');
+  const file = await readFile(await download.path());
+  const backup = JSON.parse(file.toString()).state;
+  expect(backup.entries[0]).toMatchObject({ note: 'Упражнения', seconds: 1500 });
+  expect(backup.timer).toMatchObject({ elapsedMs: 12000, runningSince: null });
+
+  const targetContext = await browser.newContext({ baseURL, viewport: page.viewportSize() });
+  try {
+    const target = await targetContext.newPage();
+    await target.goto('./');
+    await createSkill(target, 'Прежний навык');
+    await navigation(target).getByRole('link', { name: 'Данные' }).click();
+    await selectBackup(target, { name: download.suggestedFilename(), mimeType: 'application/json', buffer: file });
+    await expect(editor(target)).toContainText('Навыков в копии — 1. Занятий — 1.');
+    await editor(target).getByRole('button', { name: 'Восстановить' }).click();
+    await expect(editor(target)).toBeHidden();
+    await target.reload();
+    await navigation(target).getByRole('link', { name: 'Обзор' }).click();
+    await expect(target.getByRole('timer')).toHaveText('00:00:12');
+    await expect(target.getByRole('button', { name: 'Продолжить' })).toBeVisible();
+    await expect(target.getByRole('button', { name: 'Редактировать навык «Рисование»' })).toBeVisible();
+    await expect(target.getByRole('button', { name: 'Редактировать навык «Прежний навык»' })).toHaveCount(0);
+    await navigation(target).getByRole('link', { name: 'Журнал' }).click();
+    await expect(target.locator('#history-list .row')).toContainText('Упражнения');
+    await expect(target.locator('#history-list .row-duration')).toHaveText('25 мин');
+  } finally {
+    await targetContext.close();
+  }
+});
+
+test('rejected and cancelled imports preserve data, and a valid copy can recover corrupted storage', async ({ page }) => {
+  await page.goto('./');
+  await createSkill(page, 'Чтение');
+  await navigation(page).getByRole('link', { name: 'Данные' }).click();
+  const storageKey = 'cadence.journal.v1';
+  const original = await page.evaluate((key) => localStorage.getItem(key), storageKey);
+  const backup = {
+    name: 'demo.json', mimeType: 'application/json',
+    buffer: Buffer.from(model.encodeBackup(model.demoState(+fixedDate), +fixedDate)),
+  };
+  await selectBackup(page, { ...backup, buffer: Buffer.from('{') });
+  await expect(page.locator('#backup-error')).toContainText('неверный формат JSON');
+  await selectBackup(page, backup);
+  await editor(page).getByRole('button', { name: 'Отмена' }).click();
+  await expect(editor(page)).toBeHidden();
+  expect(await page.evaluate((key) => localStorage.getItem(key), storageKey)).toBe(original);
+  await page.evaluate((key) => localStorage.setItem(key, '{'), storageKey);
+  await page.reload();
+  await expect(page.locator('#save-error')).toBeVisible();
+  await selectBackup(page, backup);
+  await editor(page).getByRole('button', { name: 'Восстановить' }).click();
+  await expect(page.getByText('Журнал восстановлен')).toBeVisible();
+  await expect(page.locator('#save-error')).toBeHidden();
+  await navigation(page).getByRole('link', { name: 'Журнал' }).click();
+  await expect(page.locator('#history-list .row')).toHaveCount(16);
 });

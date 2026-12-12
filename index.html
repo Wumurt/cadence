@@ -25,6 +25,7 @@
       <a href="#skills" data-page="skills"><span data-icon="layers"></span>Навыки</a>
       <a href="#history" data-page="history"><span data-icon="book"></span>Журнал</a>
       <a href="#analytics" data-page="analytics"><span data-icon="chart"></span>Аналитика</a>
+      <a href="#data" data-page="data"><span data-icon="database"></span>Данные</a>
     </nav>
     <div class="sidebar-bottom">
       <a id="demo-link" class="demo-link" href="?demo=1"><span data-icon="sparkles"></span><span id="demo-link-label">Посмотреть пример</span></a>
@@ -91,6 +92,19 @@
         </section>
         <section class="card content-card breakdown-card"><div class="card-heading"><h2>По навыкам</h2><span class="muted-icon" data-icon="pie"></span></div><div id="analysis-breakdown"></div></section>
       </div>
+    </section>
+    <section class="page" id="page-data" hidden>
+      <div class="page-heading"><h1>Данные</h1><p>Перенесите журнал на другое устройство или сохраните резервную копию.</p></div>
+      <section class="card content-card backup-card" aria-labelledby="backup-heading">
+        <div class="card-heading"><h2 id="backup-heading">Резервная копия</h2><span class="muted-icon" data-icon="database"></span></div>
+        <p>Файл JSON содержит навыки, занятия и время текущего секундомера. Импорт заменяет журнал данными из файла после подтверждения.</p>
+        <div class="backup-actions">
+          <button type="button" class="button primary" data-action="export-backup"><span data-icon="download"></span>Экспорт JSON</button>
+          <button type="button" class="button secondary" data-action="import-backup"><span data-icon="upload"></span>Импорт JSON</button>
+        </div>
+        <input id="backup-file" type="file" accept=".json,application/json" aria-label="Резервная копия Cadence" hidden>
+        <p class="form-error" id="backup-error" role="alert" hidden></p>
+      </section>
     </section>
     <div class="mobile-demo"><a class="text-link" id="mobile-demo-link" href="?demo=1"></a></div>
   </main>

@@ -116,6 +116,66 @@
     return [hours && `${hours} ч`, minutes && `${minutes} мин`, seconds % 60 && `${seconds % 60} с`].filter(Boolean).join(' ') || '0 мин';
   }
 
+  function encodeBackup(state, now) {
+    const timer = state.timer ? { ...state.timer, elapsedMs: elapsedMs(state.timer, now), runningSince: null } : null;
+    return JSON.stringify({
+      format: 'cadence-backup', version: 1, exportedAt: new Date(now).toISOString(), state: { ...state, timer },
+    }, null, 2);
+  }
+
+  function validTimestamp(value) {
+    return Number.isSafeInteger(value) && Number.isFinite(new Date(value).getTime());
+  }
+
+  function validId(value) {
+    return typeof value === 'string' && /^[a-z0-9_-]+$/i.test(value);
+  }
+
+  function decodeBackup(text) {
+    let file;
+    try {
+      file = JSON.parse(text);
+    } catch (error) {
+      throw new Error('В файле неверный формат JSON.');
+    }
+    if (file?.format !== 'cadence-backup') throw new Error('Выберите файл резервной копии Cadence.');
+    if (file.version !== 1 || file.state?.version !== 1) throw new Error('Версия резервной копии не поддерживается.');
+
+    const { skills, entries, timer } = file.state;
+    if (!Array.isArray(skills) || !Array.isArray(entries)) throw new Error('В копии отсутствуют навыки или занятия.');
+    const skillIds = new Set();
+    const cleanSkills = skills.map((skill) => {
+      if (!validId(skill?.id) || skillIds.has(skill.id) || typeof skill.name !== 'string' || !skill.name.trim()
+        || typeof skill.description !== 'string' || !colors.includes(skill.color)
+        || (skill.letter !== undefined && typeof skill.letter !== 'string')) {
+        throw new Error('В копии есть повреждённые или повторяющиеся навыки.');
+      }
+      const { id, name, description, color, letter } = skill;
+      skillIds.add(id);
+      return letter === undefined ? { id, name, description, color } : { id, name, description, color, letter };
+    });
+    const entryIds = new Set();
+    const cleanEntries = entries.map((entry) => {
+      if (!validId(entry?.id) || entryIds.has(entry.id) || !skillIds.has(entry.skillId) || !validTimestamp(entry.startedAt)
+        || !Number.isSafeInteger(entry.seconds) || entry.seconds <= 0 || typeof entry.note !== 'string') {
+        throw new Error('В копии есть повреждённые или повторяющиеся занятия.');
+      }
+      const { id, skillId, startedAt, seconds, note } = entry;
+      entryIds.add(id);
+      return { id, skillId, startedAt, seconds, note };
+    });
+    let cleanTimer = null;
+    if (timer !== null) {
+      if (!validId(timer?.id) || entryIds.has(timer.id) || !skillIds.has(timer.skillId) || !validTimestamp(timer.startedAt)
+        || !Number.isSafeInteger(timer.elapsedMs) || timer.elapsedMs < 0 || timer.runningSince !== null) {
+        throw new Error('В копии повреждены данные секундомера.');
+      }
+      const { id, skillId, startedAt, elapsedMs } = timer;
+      cleanTimer = { id, skillId, startedAt, elapsedMs, runningSince: null };
+    }
+    return { version: 1, skills: cleanSkills, entries: cleanEntries, timer: cleanTimer };
+  }
+
   function demoState(now) {
     const state = emptyState();
     state.skills = [
@@ -143,7 +203,7 @@
 
   const model = {
     colors, periods, emptyState, localDate, moveDays, dayKey, timeKey, parseLocalDateTime, pad, periodStart, shiftPeriod,
-    summarize, startTimer, elapsedMs, toggleTimer, finishTimer, clock, duration, demoState,
+    summarize, startTimer, elapsedMs, toggleTimer, finishTimer, clock, duration, encodeBackup, decodeBackup, demoState,
   };
   if (typeof module === 'object' && module.exports) module.exports = model;
   else root.CadenceModel = model;

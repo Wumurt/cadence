@@ -116,6 +116,10 @@ h1, h2, h3, p { margin: 0; }
 .dial-inner svg { width: 46%; height: auto; opacity: .82; stroke-width: 1.25; }
 
 .week-card, .list-card, .content-card, .skill-card { padding: 20px 24px; }
+.backup-card { max-width: 640px; }
+.backup-card > p:not(.form-error) { margin-top: 8px; color: var(--muted); }
+.backup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.backup-summary { color: var(--muted); }
 .week-card .icon-button { background: var(--subtle-accent); color: var(--accent-text); width: 44px; }
 .week-card .icon-button:hover { background: var(--subtle-accent-hover); }
 .week-value { font-size: 36px; line-height: 1.15; letter-spacing: -.055em; font-weight: 700; margin-top: 2px; }
@@ -259,7 +263,7 @@ dialog::backdrop { background: #1916317d; }
   .mobile-brand { display: flex; gap: 8px; }
   .mobile-brand strong { font-size: 20px; }
   .mobile-demo { display: flex; justify-content: center; margin-top: 16px; }
-  .navigation { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 0; }
+  .navigation { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 0; }
   .navigation a { justify-content: center; flex-direction: column; gap: 2px; padding: 4px 2px; min-height: 54px; font-size: 11px; color: var(--muted); }
   .navigation a:hover { background: var(--subtle-accent-hover); color: var(--accent-text); }
   .navigation a[aria-current] { background: var(--subtle-accent); color: var(--accent-text); }

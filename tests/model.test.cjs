@@ -83,3 +83,38 @@ test('year rolls up calendar months and excludes adjacent years', () => {
   assert.equal(report.bins[11].seconds, 80);
   assert.equal(report.seconds, 140);
 });
+
+test('backup preserves recorded practice and freezes the active timer without editing the journal', () => {
+  const now = date(2026, 6, 10, 12);
+  const state = model.demoState(now);
+  state.timer = model.startTimer('guitar', now - 8400, 'active');
+  const file = model.encodeBackup(state, now);
+  const restored = model.decodeBackup(file);
+  assert.equal(JSON.parse(file).exportedAt, new Date(now).toISOString());
+  assert.deepEqual(restored.skills, state.skills);
+  assert.deepEqual(restored.entries, state.entries);
+  assert.deepEqual(restored.timer, { id: 'active', skillId: 'guitar', startedAt: now - 8400, runningSince: null, elapsedMs: 8400 });
+  assert.equal(state.timer.runningSince, now - 8400);
+  assert.equal(state.timer.elapsedMs, 0);
+  assert.deepEqual(model.decodeBackup(model.encodeBackup(model.emptyState(), now)), model.emptyState());
+});
+
+test('backup reader rejects mismatched versions, orphan entries and conflicting identifiers', () => {
+  const now = date(2026, 6, 10, 12);
+  const source = model.encodeBackup(model.demoState(now), now);
+  const badBackup = (change) => {
+    const file = JSON.parse(source);
+    change(file);
+    return JSON.stringify(file);
+  };
+  assert.throws(() => model.decodeBackup('{'), /формат JSON/);
+  assert.throws(() => model.decodeBackup('{}'), /резервной копии Cadence/);
+  assert.throws(() => model.decodeBackup(badBackup((file) => { file.version = 2; })), /Версия/);
+  assert.throws(() => model.decodeBackup(badBackup((file) => { file.state.skills.push(file.state.skills[0]); })), /навыки/);
+  assert.throws(() => model.decodeBackup(badBackup((file) => { file.state.entries.push(file.state.entries[0]); })), /занятия/);
+  assert.throws(() => model.decodeBackup(badBackup((file) => { file.state.entries[0].skillId = 'missing'; })), /занятия/);
+  assert.throws(() => model.decodeBackup(badBackup((file) => { file.state.entries[0].seconds = -30; })), /занятия/);
+  assert.throws(() => model.decodeBackup(badBackup((file) => {
+    file.state.timer = { ...model.startTimer('guitar', now, file.state.entries[0].id), runningSince: null };
+  })), /секундомера/);
+});

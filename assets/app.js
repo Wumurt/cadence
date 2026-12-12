@@ -3,7 +3,7 @@
 
   const model = window.CadenceModel;
   const $ = (id) => document.getElementById(id);
-  const pages = ['overview', 'skills', 'history', 'analytics'];
+  const pages = ['overview', 'skills', 'history', 'analytics', 'data'];
   const demo = new URLSearchParams(location.search).get('demo') === '1';
   const storageKey = 'cadence.journal.v1';
   const escape = (value) => String(value).replace(/[&<>"']/g, (char) => ({
@@ -29,6 +29,9 @@
     sparkles: '<path d="M11 3a7 7 0 0 0 7 7 7 7 0 0 0-7 7 7 7 0 0 0-7-7 7 7 0 0 0 7-7Zm8 11v6m-3-3h6"/>',
     pie: '<path d="M21 13a9 9 0 1 1-10-10v10h10Z"/><path d="M14 3a8 8 0 0 1 7 7h-7V3Z"/>',
     trash: '<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/>',
+    database: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+    download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
+    upload: '<path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/>',
   };
 
   function icon(name, size = 20) {
@@ -45,6 +48,7 @@
   let editor = null;
   let saving = false;
   let toastTimer;
+  let importRequest = 0;
   let page = 'overview';
 
   function load() {
@@ -71,8 +75,8 @@
     }
   }
 
-  async function commit(change) {
-    const save = () => {
+  function commit(change) {
+    return storeSnapshot(() => {
       let snapshot;
       try {
         snapshot = load();
@@ -81,6 +85,13 @@
         throw new Error('Не удалось прочитать журнал.');
       }
       change(snapshot);
+      return snapshot;
+    });
+  }
+
+  async function storeSnapshot(getSnapshot) {
+    const save = () => {
+      const snapshot = getSnapshot();
       try {
         (demo ? sessionStorage : localStorage).setItem(storageKey, JSON.stringify(snapshot));
       } catch (error) {
@@ -340,6 +351,59 @@
     window.scrollTo(0, 0);
   }
 
+  function exportBackup() {
+    const errorLabel = $('backup-error');
+    errorLabel.hidden = true;
+    try {
+      const now = Date.now();
+      const file = new Blob([model.encodeBackup(load(), now)], { type: 'application/json' });
+      const url = URL.createObjectURL(file);
+      const link = document.createElement('a');
+      try {
+        link.href = url;
+        link.download = `cadence-${model.dayKey(new Date(now))}.json`;
+        document.body.append(link);
+        link.click();
+      } finally {
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch (error) {
+      errorLabel.textContent = 'Не удалось экспортировать журнал.';
+      errorLabel.hidden = false;
+    }
+  }
+
+  function confirmImport(backup) {
+    editor = { type: 'import', backup };
+    $('form-error').hidden = true;
+    $('dialog-title').textContent = 'Восстановить журнал из копии?';
+    $('editor-fields').innerHTML = `
+      <p>Текущие навыки, занятия и секундомер будут заменены данными из файла.</p>
+      <p class="backup-summary">Навыков в копии — ${backup.skills.length}. Занятий — ${backup.entries.length}.${backup.timer ? ' Секундомер восстановится на паузе.' : ''}</p>`;
+    $('dialog-actions').innerHTML = '<button type="button" class="button secondary" data-action="close-dialog" autofocus>Отмена</button><button type="submit" class="button primary">Восстановить</button>';
+    $('editor').showModal();
+  }
+
+  async function selectBackup(event) {
+    const input = event.currentTarget;
+    const file = input.files[0];
+    const request = ++importRequest;
+    input.value = '';
+    if (!file) return;
+    const errorLabel = $('backup-error');
+    errorLabel.hidden = true;
+    try {
+      if (file.size > 32 * 1024 * 1024) throw new Error('Файл резервной копии слишком большой.');
+      const text = await file.text().catch(() => { throw new Error('Не удалось прочитать файл.'); });
+      if (request === importRequest && page === 'data' && !$('editor').open) confirmImport(model.decodeBackup(text));
+    } catch (error) {
+      if (request !== importRequest) return;
+      errorLabel.textContent = error.message;
+      errorLabel.hidden = false;
+    }
+  }
+
   function openEditor(type, id, after = '') {
     const skill = type === 'skill' ? skillFor(id) : undefined;
     const entry = type === 'entry' ? state.entries.find((item) => item.id === id) : undefined;
@@ -402,7 +466,8 @@
     const existing = snapshot.skills.find((skill) => skill.id === current.id);
     const values = { name, description: fields.get('description').trim(), color: fields.get('color') };
     if (existing) Object.assign(existing, values);
-    else snapshot.skills.push({ id: current.newId, ...values });
+    else if (!current.id) snapshot.skills.push({ id: current.newId, ...values });
+    else throw new Error('Этого навыка больше нет в журнале.');
   }
 
   function entryUpdate(snapshot, fields, current) {
@@ -438,22 +503,26 @@
     const fields = new FormData(event.currentTarget);
     const current = { ...editor, newId: newId() };
     try {
-      await commit((snapshot) => {
-        if (current.type === 'skill') skillUpdate(snapshot, fields, current);
-        if (current.type === 'entry') entryUpdate(snapshot, fields, current);
-        if (current.type === 'delete') snapshot.entries = snapshot.entries.filter((entry) => entry.id !== current.id);
-        if (current.type === 'discard') {
-          if (snapshot.timer?.id !== current.id) throw new Error('Состояние секундомера изменилось в другой вкладке.');
-          snapshot.timer = null;
-        }
-      });
+      if (current.type === 'import') {
+        await storeSnapshot(() => current.backup);
+      } else {
+        await commit((snapshot) => {
+          if (current.type === 'skill') skillUpdate(snapshot, fields, current);
+          if (current.type === 'entry') entryUpdate(snapshot, fields, current);
+          if (current.type === 'delete') snapshot.entries = snapshot.entries.filter((entry) => entry.id !== current.id);
+          if (current.type === 'discard') {
+            if (snapshot.timer?.id !== current.id) throw new Error('Состояние секундомера изменилось в другой вкладке.');
+            snapshot.timer = null;
+          }
+        });
+      }
       $('editor').close();
       if (current.type === 'skill' && !current.id) {
         selectedSkill = current.newId;
         if (page === 'overview') refreshTimer();
         if (current.after === 'entry') openEditor('entry');
       }
-      notify({ skill: 'Навык сохранён', entry: 'Занятие сохранено', delete: 'Запись удалена', discard: 'Секундомер сброшен' }[current.type]);
+      notify({ skill: 'Навык сохранён', entry: 'Занятие сохранено', delete: 'Запись удалена', discard: 'Секундомер сброшен', import: 'Журнал восстановлен' }[current.type]);
     } catch (error) {
       showFormError(error);
     } finally {
@@ -504,6 +573,7 @@
   }
 
   $('editor-form').addEventListener('submit', submitEditor);
+  $('backup-file').addEventListener('change', selectBackup);
   $('editor').addEventListener('cancel', (event) => { if (saving) event.preventDefault(); });
   $('timer-skill').addEventListener('change', (event) => { selectedSkill = event.target.value; });
   $('history-filter').addEventListener('change', renderHistory);
@@ -527,6 +597,8 @@
     if (action === 'edit-skill') openEditor('skill', id);
     if (action === 'add-entry') state.skills.length ? openEditor('entry') : openEditor('skill', undefined, 'entry');
     if (action === 'edit-entry') openEditor('entry', id);
+    if (action === 'export-backup') exportBackup();
+    if (action === 'import-backup') $('backup-file').click();
     if (action === 'close-dialog' && !saving) $('editor').close();
     if (action === 'cancel-delete') openEditor('entry', editor.id);
     if (action === 'confirm-delete') confirmEditor('delete', editor.id);
